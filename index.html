@@ -19,7 +19,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 45%, #24131c 0%, #12080d 55%, #070305 100%);
+      background: #070305;
       font-family: 'Cormorant Garamond', serif;
       display: flex;
       align-items: center;
@@ -27,18 +27,50 @@
       user-select: none;
     }
 
-    canvas {
+    /* Full-screen Video Background (zoomed slightly to hide bottom text) */
+    .video-bg {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .video-bg video {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.18);
+      filter: brightness(0.95) contrast(1.04);
+    }
+
+    /* Soft dark gradient at top & bottom to hide watermark & make text glow */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(7, 3, 5, 0.55) 0%, rgba(7, 3, 5, 0.0) 26%, rgba(7, 3, 5, 0.0) 70%, rgba(7, 3, 5, 0.88) 92%, #070305 100%),
+        radial-gradient(circle at center, transparent 45%, rgba(7, 3, 5, 0.55) 100%);
+    }
+
+    /* Floating Sparkles */
+    canvas#sparkles {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
-      display: block;
+      z-index: 3;
+      pointer-events: none;
     }
 
     /* Glowing Birthday Text */
     .title-wrap {
       position: fixed;
-      top: 6%;
+      top: 7%;
       left: 0;
       width: 100%;
       text-align: center;
@@ -47,7 +79,7 @@
       padding: 0 16px;
       opacity: 0;
       transform: translateY(-10px) scale(0.96);
-      transition: opacity 1.8s ease, transform 1.8s ease;
+      transition: opacity 1.5s ease, transform 1.5s ease;
     }
 
     .title-wrap.show {
@@ -84,11 +116,11 @@
       }
     }
 
-    /* Start Overlay (for mobile audio autoplay) */
+    /* Tap to Open Overlay (for mobile audio + video autoplay) */
     .overlay {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at center, rgba(35, 16, 26, 0.92), rgba(7, 3, 5, 0.98));
+      background: radial-gradient(circle at center, rgba(35, 16, 26, 0.95), rgba(7, 3, 5, 0.99));
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -130,10 +162,10 @@
       50% { transform: scale(1.05); box-shadow: 0 0 34px rgba(255, 165, 195, 0.55); }
     }
 
-    /* Replay & Audio controls */
+    /* Controls */
     .controls {
       position: fixed;
-      bottom: 18px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -162,10 +194,16 @@
 </head>
 <body>
 
+  <!-- Background Video (muted so custom MP3 plays cleanly) -->
+  <div class="video-bg">
+    <video id="bgVideo" src="VID_20261224_172305_096.mp4" muted loop playsinline preload="auto"></video>
+  </div>
+
   <!-- Background Audio -->
   <audio id="bgSong" src="VID_20261224_172305_096.mp3" loop preload="auto"></audio>
 
-  <canvas id="scene"></canvas>
+  <div class="vignette"></div>
+  <canvas id="sparkles"></canvas>
 
   <div class="title-wrap" id="titleWrap">
     <h1 class="birthday-text">Happy Birthday Sami</h1>
@@ -182,456 +220,65 @@
   </div>
 
   <script>
-    const canvas = document.getElementById('scene');
-    const ctx = canvas.getContext('2d');
     const overlay = document.getElementById('overlay');
     const openBtn = document.getElementById('openBtn');
     const titleWrap = document.getElementById('titleWrap');
     const controls = document.getElementById('controls');
     const replayBtn = document.getElementById('replayBtn');
     const muteBtn = document.getElementById('muteBtn');
+    const bgVideo = document.getElementById('bgVideo');
     const bgSong = document.getElementById('bgSong');
 
-    let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
-    let animStart = 0;
-    let started = false;
+    // Floating sparkles canvas
+    const canvas = document.getElementById('sparkles');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0;
 
     function resize() {
-      W = window.innerWidth;
-      H = window.innerHeight;
-      canvas.width = Math.floor(W * DPR);
-      canvas.height = Math.floor(H * DPR);
-      canvas.style.width = W + 'px';
-      canvas.style.height = H + 'px';
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
     }
     window.addEventListener('resize', resize);
     resize();
 
-    function easeOutCubic(t) {
-      return 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
-    }
-    function easeInOutQuad(t) {
-      t = Math.min(Math.max(t, 0), 1);
-      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    }
-
-    // Floating sparkles
-    const sparkles = Array.from({ length: 70 }, () => ({
+    const dots = Array.from({ length: 45 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 0.8 + Math.random() * 2.2,
-      speed: 0.015 + Math.random() * 0.035,
-      phase: Math.random() * Math.PI * 2,
-      drift: (Math.random() - 0.5) * 0.012
+      r: 0.7 + Math.random() * 1.8,
+      speed: 0.01 + Math.random() * 0.025,
+      phase: Math.random() * Math.PI * 2
     }));
 
-    // Small delicate butterflies
-    const butterflies = [
-      { cx: 0.24, cy: 0.34, rx: 0.06, ry: 0.04, speed: 0.55, phase: 0.2, scale: 0.85, color: '#ffc2d6' },
-      { cx: 0.77, cy: 0.30, rx: 0.05, ry: 0.045, speed: 0.48, phase: 2.1, scale: 0.9, color: '#ffd8e4' },
-      { cx: 0.72, cy: 0.56, rx: 0.045, ry: 0.03, speed: 0.62, phase: 4.0, scale: 0.7, color: '#f4a9c4' }
-    ];
-
-    // Dusty-pink peony cluster positions (normalized around bouquet center)
-    const peonies = [
-      { dx: 0,     dy: -0.02, r: 0.96, delay: 0.25, rot: 0.0,  hue: 'main' },
-      { dx: -0.78, dy:  0.14, r: 0.78, delay: 0.42, rot: -0.5, hue: 'soft' },
-      { dx:  0.78, dy:  0.12, r: 0.80, delay: 0.48, rot: 0.4,  hue: 'soft' },
-      { dx: -0.45, dy: -0.62, r: 0.74, delay: 0.58, rot: 0.8,  hue: 'deep' },
-      { dx:  0.46, dy: -0.60, r: 0.76, delay: 0.64, rot: -0.7, hue: 'light' },
-      { dx: -0.98, dy: -0.28, r: 0.62, delay: 0.72, rot: 1.1,  hue: 'light' },
-      { dx:  0.99, dy: -0.30, r: 0.64, delay: 0.78, rot: -1.1, hue: 'deep' },
-      { dx:  0.00, dy: -0.88, r: 0.66, delay: 0.82, rot: 0.3,  hue: 'main' }
-    ];
-
-    const palettes = {
-      main:  ['#8c314e', '#b84f71', '#d97c99', '#f0a9be', '#fae0e8'],
-      soft:  ['#9b405b', '#c66885', '#e396ad', '#f4bfd0', '#fde8ef'],
-      deep:  ['#782642', '#a53f60', '#c86888', '#e595af', '#f7d5e1'],
-      light: ['#a64c69', '#cf7894', '#e8a4b9', '#f6cbd8', '#fff0f5']
-    };
-
-    // Draw one layered petal
-    function drawPetal(len, wid, cOuter, cInner, alpha) {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      const g = ctx.createRadialGradient(0, -len * 0.25, len * 0.05, 0, -len * 0.55, len * 0.95);
-      g.addColorStop(0, cInner);
-      g.addColorStop(0.65, cOuter);
-      g.addColorStop(1, 'rgba(90, 26, 48, 0.85)');
-
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.bezierCurveTo(-wid * 0.95, -len * 0.28, -wid * 1.05, -len * 0.92, -wid * 0.28, -len * 1.02);
-      ctx.quadraticCurveTo(0, -len * 1.12, wid * 0.28, -len * 1.02);
-      ctx.bezierCurveTo(wid * 1.05, -len * 0.92, wid * 0.95, -len * 0.28, 0, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255, 225, 236, 0.16)';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Draw full blooming peony
-    function drawPeony(x, y, radius, bloom, rot, hueKey) {
-      if (bloom <= 0.01) return;
-      const pal = palettes[hueKey];
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot + (1 - bloom) * -0.45);
-
-      // Soft back glow
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, radius * 1.25);
-      glow.addColorStop(0, 'rgba(240, 145, 175, 0.22)');
-      glow.addColorStop(1, 'rgba(240, 145, 175, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius * 1.25, 0, Math.PI * 2);
-      ctx.fill();
-
-      const layers = [
-        { count: 10, len: 1.08, wid: 0.62, cOut: pal[1], cIn: pal[0], delay: 0.00 },
-        { count: 9,  len: 0.92, wid: 0.56, cOut: pal[2], cIn: pal[1], delay: 0.14 },
-        { count: 8,  len: 0.74, wid: 0.48, cOut: pal[3], cIn: pal[2], delay: 0.28 },
-        { count: 7,  len: 0.54, wid: 0.38, cOut: pal[4], cIn: pal[3], delay: 0.42 },
-        { count: 6,  len: 0.34, wid: 0.28, cOut: '#fff4f7', cIn: pal[3], delay: 0.54 }
-      ];
-
-      layers.forEach((layer, li) => {
-        const lt = easeOutCubic((bloom - layer.delay) / (1 - layer.delay));
-        if (lt <= 0) return;
-        for (let i = 0; i < layer.count; i++) {
-          const angle = (i / layer.count) * Math.PI * 2 + li * 0.45 + Math.sin(i * 3.1 + li) * 0.08;
-          ctx.save();
-          ctx.rotate(angle);
-          const openScale = 0.25 + 0.75 * lt;
-          drawPetal(
-            radius * layer.len * openScale,
-            radius * layer.wid * (0.4 + 0.6 * lt),
-            layer.cOut,
-            layer.cIn,
-            Math.min(1, lt * 1.2)
-          );
-          ctx.restore();
-        }
-      });
-
-      // Delicate warm center
-      if (bloom > 0.65) {
-        const ct = easeOutCubic((bloom - 0.65) / 0.35);
-        ctx.fillStyle = `rgba(255, 224, 150, ${0.75 * ct})`;
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          const dist = radius * 0.09 * ct;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      ctx.restore();
-    }
-
-    // Draw foliage leaves around bouquet
-    function drawLeaf(cx, cy, angle, length, width, progress) {
-      if (progress <= 0) return;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-      const l = length * progress;
-      const w = width * progress;
-      const g = ctx.createLinearGradient(0, 0, 0, -l);
-      g.addColorStop(0, '#274232');
-      g.addColorStop(0.6, '#3c6248');
-      g.addColorStop(1, '#588463');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(-w, -l * 0.45, 0, -l);
-      ctx.quadraticCurveTo(w, -l * 0.45, 0, 0);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(180, 220, 185, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, -l * 0.1);
-      ctx.lineTo(0, -l * 0.88);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Cream-beige wrapping paper back & front folds
-    function drawWrapBack(cx, cy, unit, p) {
-      if (p <= 0) return;
-      ctx.save();
-      ctx.globalAlpha = easeOutCubic(p);
-
-      // Left flare paper
-      const g1 = ctx.createLinearGradient(cx - unit * 1.4, cy - unit * 1.2, cx, cy + unit * 1.8);
-      g1.addColorStop(0, '#f5ebdc');
-      g1.addColorStop(0.55, '#e6d5be');
-      g1.addColorStop(1, '#c8b095');
-      ctx.fillStyle = g1;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + unit * 1.8);
-      ctx.lineTo(cx - unit * 1.45, cy - unit * 0.65);
-      ctx.quadraticCurveTo(cx - unit * 0.85, cy - unit * 1.35, cx - unit * 0.15, cy - unit * 1.15);
-      ctx.lineTo(cx, cy + unit * 1.8);
-      ctx.fill();
-
-      // Right flare paper
-      const g2 = ctx.createLinearGradient(cx + unit * 1.4, cy - unit * 1.2, cx, cy + unit * 1.8);
-      g2.addColorStop(0, '#f8efe2');
-      g2.addColorStop(0.55, '#e8d7c0');
-      g2.addColorStop(1, '#cbb398');
-      ctx.fillStyle = g2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + unit * 1.8);
-      ctx.lineTo(cx + unit * 1.45, cy - unit * 0.65);
-      ctx.quadraticCurveTo(cx + unit * 0.85, cy - unit * 1.35, cx + unit * 0.15, cy - unit * 1.15);
-      ctx.lineTo(cx, cy + unit * 1.8);
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawWrapFrontAndBow(cx, cy, unit, pWrap, pBow) {
-      if (pWrap > 0) {
-        ctx.save();
-        ctx.globalAlpha = easeOutCubic(pWrap);
-
-        // Front left fold
-        const gf1 = ctx.createLinearGradient(cx - unit * 1.1, cy + unit * 0.2, cx + unit * 0.2, cy + unit * 2.1);
-        gf1.addColorStop(0, '#f3e7d6');
-        gf1.addColorStop(1, '#cbb194');
-        ctx.fillStyle = gf1;
-        ctx.beginPath();
-        ctx.moveTo(cx - unit * 1.12, cy + unit * 0.18);
-        ctx.quadraticCurveTo(cx - unit * 0.35, cy + unit * 0.65, cx + unit * 0.22, cy + unit * 1.12);
-        ctx.lineTo(cx - unit * 0.32, cy + unit * 2.25);
-        ctx.lineTo(cx - unit * 0.62, cy + unit * 1.45);
-        ctx.closePath();
-        ctx.fill();
-
-        // Front right fold
-        const gf2 = ctx.createLinearGradient(cx + unit * 1.1, cy + unit * 0.2, cx - unit * 0.2, cy + unit * 2.1);
-        gf2.addColorStop(0, '#f9f1e5');
-        gf2.addColorStop(1, '#d3ba9e');
-        ctx.fillStyle = gf2;
-        ctx.beginPath();
-        ctx.moveTo(cx + unit * 1.12, cy + unit * 0.18);
-        ctx.quadraticCurveTo(cx + unit * 0.35, cy + unit * 0.68, cx - unit * 0.22, cy + unit * 1.12);
-        ctx.lineTo(cx + unit * 0.32, cy + unit * 2.25);
-        ctx.lineTo(cx + unit * 0.62, cy + unit * 1.45);
-        ctx.closePath();
-        ctx.fill();
-
-        // Bottom cone
-        const gb = ctx.createLinearGradient(cx - unit * 0.4, cy + unit * 1.0, cx + unit * 0.4, cy + unit * 2.3);
-        gb.addColorStop(0, '#e9d8c2');
-        gb.addColorStop(1, '#b89d80');
-        ctx.fillStyle = gb;
-        ctx.beginPath();
-        ctx.moveTo(cx - unit * 0.42, cy + unit * 1.05);
-        ctx.lineTo(cx + unit * 0.42, cy + unit * 1.05);
-        ctx.lineTo(cx + unit * 0.28, cy + unit * 2.25);
-        ctx.lineTo(cx - unit * 0.28, cy + unit * 2.25);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.restore();
-      }
-
-      // Satin pink ribbon bow
-      if (pBow > 0) {
-        const bp = easeOutCubic(pBow);
-        const by = cy + unit * 1.12;
-        ctx.save();
-        ctx.translate(cx, by);
-        ctx.scale(bp, bp);
-
-        const ribGrad = ctx.createLinearGradient(-unit * 0.5, -unit * 0.2, unit * 0.5, unit * 0.2);
-        ribGrad.addColorStop(0, '#d882a0');
-        ribGrad.addColorStop(0.5, '#f4b5ca');
-        ribGrad.addColorStop(1, '#c96f8e');
-
-        // Hanging ribbon tails
-        ctx.fillStyle = ribGrad;
-        ctx.beginPath();
-        ctx.moveTo(-unit * 0.08, 0);
-        ctx.quadraticCurveTo(-unit * 0.28, unit * 0.45, -unit * 0.42, unit * 0.92);
-        ctx.lineTo(-unit * 0.22, unit * 0.85);
-        ctx.quadraticCurveTo(-unit * 0.12, unit * 0.45, 0, unit * 0.06);
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(unit * 0.08, 0);
-        ctx.quadraticCurveTo(unit * 0.28, unit * 0.45, unit * 0.42, unit * 0.92);
-        ctx.lineTo(unit * 0.22, unit * 0.85);
-        ctx.quadraticCurveTo(unit * 0.12, unit * 0.45, 0, unit * 0.06);
-        ctx.fill();
-
-        // Left & right satin loops
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(-unit * 0.45, -unit * 0.42, -unit * 0.68, -unit * 0.02, -unit * 0.44, unit * 0.18);
-        ctx.bezierCurveTo(-unit * 0.26, unit * 0.26, -unit * 0.08, unit * 0.08, 0, 0);
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(unit * 0.45, -unit * 0.42, unit * 0.68, -unit * 0.02, unit * 0.44, unit * 0.18);
-        ctx.bezierCurveTo(unit * 0.26, unit * 0.26, unit * 0.08, unit * 0.08, 0, 0);
-        ctx.fill();
-
-        // Knot center
-        ctx.fillStyle = '#e798b4';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, unit * 0.11, unit * 0.09, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-      }
-    }
-
-    function drawButterfly(x, y, flap, scale, color) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = color;
-      ctx.shadowColor = 'rgba(255, 190, 215, 0.7)';
-      ctx.shadowBlur = 10;
-
-      // Left wing
-      ctx.save();
-      ctx.scale(0.3 + 0.7 * flap, 1);
-      ctx.beginPath();
-      ctx.ellipse(-7, -4, 9, 6, -0.45, 0, Math.PI * 2);
-      ctx.ellipse(-5, 4, 6, 4.5, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Right wing
-      ctx.save();
-      ctx.scale(-(0.3 + 0.7 * flap), 1);
-      ctx.beginPath();
-      ctx.ellipse(-7, -4, 9, 6, -0.45, 0, Math.PI * 2);
-      ctx.ellipse(-5, 4, 6, 4.5, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.restore();
-    }
-
-    function render(now) {
+    function drawSparkles(now) {
       ctx.clearRect(0, 0, W, H);
-
-      const t = started ? (now - animStart) / 1000 : 0;
-      const cx = W * 0.5;
-      const cy = H * 0.54;
-      const unit = Math.min(W, H) * 0.155;
-
-      // Subtle ambient radial halo behind bouquet
-      const halo = ctx.createRadialGradient(cx, cy - unit * 0.25, 10, cx, cy - unit * 0.2, unit * 3.1);
-      halo.addColorStop(0, 'rgba(220, 120, 155, 0.18)');
-      halo.addColorStop(0.55, 'rgba(130, 55, 85, 0.08)');
-      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy - unit * 0.2, unit * 3.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Back wrapping paper
-      const pWrap = easeInOutQuad((t - 0.1) / 1.4);
-      drawWrapBack(cx, cy, unit, pWrap);
-
-      // Foliage leaves
-      const pLeaf = easeOutCubic((t - 0.35) / 1.6);
-      const leafAngles = [-1.15, -0.78, -0.42, 0.42, 0.78, 1.15, -0.18, 0.18];
-      leafAngles.forEach((ang, i) => {
-        drawLeaf(
-          cx + Math.sin(ang) * unit * 0.35,
-          cy + unit * 0.25,
-          ang,
-          unit * (1.28 + (i % 2) * 0.2),
-          unit * 0.28,
-          pLeaf
-        );
-      });
-
-      // Blooming dusty-pink peonies
-      peonies.forEach((p) => {
-        const bloom = easeOutCubic((t - p.delay) / 2.2);
-        const sway = started ? Math.sin(t * 1.1 + p.dx * 3) * 0.018 : 0;
-        drawPeony(
-          cx + p.dx * unit,
-          cy + p.dy * unit,
-          unit * p.r * 0.62,
-          bloom,
-          p.rot + sway,
-          p.hue
-        );
-      });
-
-      // Front paper folds & satin ribbon bow
-      const pBow = easeOutCubic((t - 1.65) / 1.1);
-      drawWrapFrontAndBow(cx, cy, unit, pWrap, pBow);
-
-      // Floating golden-pink sparkles
-      sparkles.forEach((s) => {
-        const sy = (s.y - t * s.speed) % 1;
-        const yy = sy < 0 ? sy + 1 : sy;
-        const xx = s.x + Math.sin(t * 1.2 + s.phase) * s.drift;
-        const alpha = 0.22 + 0.62 * (0.5 + 0.5 * Math.sin(t * 2.8 + s.phase));
+      const t = now / 1000;
+      dots.forEach((d) => {
+        const yy = ((d.y - t * d.speed) % 1 + 1) % 1;
+        const xx = d.x + Math.sin(t + d.phase) * 0.01;
+        const alpha = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.5 + d.phase));
         ctx.fillStyle = `rgba(255, 220, 232, ${alpha})`;
         ctx.beginPath();
-        ctx.arc(xx * W, yy * H, s.r, 0, Math.PI * 2);
+        ctx.arc(xx * W, yy * H, d.r, 0, Math.PI * 2);
         ctx.fill();
       });
-
-      // Delicate butterflies fade in after bouquet opens
-      if (t > 1.8) {
-        const bAlpha = easeOutCubic((t - 1.8) / 1.2);
-        ctx.save();
-        ctx.globalAlpha = bAlpha;
-        butterflies.forEach((b) => {
-          const bx = (b.cx + Math.cos(t * b.speed + b.phase) * b.rx) * W;
-          const by = (b.cy + Math.sin(t * b.speed * 1.25 + b.phase) * b.ry) * H;
-          const flap = 0.5 + 0.5 * Math.sin(t * 11 + b.phase);
-          drawButterfly(bx, by, flap, b.scale, b.color);
-        });
-        ctx.restore();
-      }
-
-      if (t > 1.1 && !titleWrap.classList.contains('show')) {
-        titleWrap.classList.add('show');
-      }
-      if (t > 2.8 && !controls.classList.contains('show')) {
-        controls.classList.add('show');
-      }
-
-      requestAnimationFrame(render);
+      requestAnimationFrame(drawSparkles);
     }
-
-    requestAnimationFrame(render);
+    requestAnimationFrame(drawSparkles);
 
     openBtn.addEventListener('click', () => {
-      started = true;
-      animStart = performance.now();
       overlay.classList.add('hide');
+      bgVideo.currentTime = 0;
       bgSong.currentTime = 0;
+      bgVideo.play().catch(() => {});
       bgSong.play().catch(() => {});
+      setTimeout(() => titleWrap.classList.add('show'), 400);
+      setTimeout(() => controls.classList.add('show'), 1200);
     });
 
     replayBtn.addEventListener('click', () => {
-      animStart = performance.now();
-      titleWrap.classList.remove('show');
-      controls.classList.remove('show');
+      bgVideo.currentTime = 0;
       bgSong.currentTime = 0;
+      bgVideo.play().catch(() => {});
       bgSong.play().catch(() => {});
     });
 
